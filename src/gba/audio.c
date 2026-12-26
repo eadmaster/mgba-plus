@@ -43,6 +43,8 @@ void GBAAudioInit(struct GBAAudio* audio, size_t samples) {
 	audio->forceDisableChA = false;
 	audio->forceDisableChB = false;
 	audio->masterVolume = GBA_AUDIO_VOLUME_MAX;
+	audio->userVolumeCh[0] = 100;
+	audio->userVolumeCh[1] = 100;
 	audio->sampleInterval = GBA_ARM7TDMI_FREQUENCY / 0x8000;
 }
 
@@ -363,23 +365,31 @@ void GBAAudioSample(struct GBAAudio* audio, int32_t timestamp) {
 		sampleLeft >>= psgShift;
 		sampleRight >>= psgShift;
 
-		if (!audio->forceDisableChA) {
+		if (!audio->forceDisableChA && audio->userVolumeCh[0] > 0) {
+			int s = (audio->chA.samples[sample] << 2) >> !audio->volumeChA;
+			if (audio->userVolumeCh[0] != 100) {
+				s = (s * audio->userVolumeCh[0]) / 100;
+			}
 			if (audio->chALeft) {
-				sampleLeft += (audio->chA.samples[sample] << 2) >> !audio->volumeChA;
+				sampleLeft += s;
 			}
 
 			if (audio->chARight) {
-				sampleRight += (audio->chA.samples[sample] << 2) >> !audio->volumeChA;
+				sampleRight += s;
 			}
 		}
 
-		if (!audio->forceDisableChB) {
+		if (!audio->forceDisableChB && audio->userVolumeCh[1] > 0) {
+			int s = (audio->chB.samples[sample] << 2) >> !audio->volumeChB;
+			if (audio->userVolumeCh[1] != 100) {
+				s = (s * audio->userVolumeCh[1]) / 100;
+			}
 			if (audio->chBLeft) {
-				sampleLeft += (audio->chB.samples[sample] << 2) >> !audio->volumeChB;
+				sampleLeft += s;
 			}
 
 			if (audio->chBRight) {
-				sampleRight += (audio->chB.samples[sample] << 2) >> !audio->volumeChB;
+				sampleRight += s;
 			}
 		}
 

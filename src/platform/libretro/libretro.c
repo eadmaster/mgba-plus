@@ -330,6 +330,55 @@ static void _loadAudioLowPassFilterSettings(void) {
 	}
 }
 
+static void _loadAudioChannelVolumeSettings(void) {
+	if (!core) {
+		return;
+	}
+	static const char* const keys[6] = {
+		"mgba_audio_channel_volume_0",
+		"mgba_audio_channel_volume_1",
+		"mgba_audio_channel_volume_2",
+		"mgba_audio_channel_volume_3",
+		"mgba_audio_channel_volume_4",
+		"mgba_audio_channel_volume_5",
+	};
+	int volumes[6] = { 100, 100, 100, 100, 100, 100 };
+	int i;
+	for (i = 0; i < 6; ++i) {
+		struct retro_variable var = {
+			.key = keys[i],
+			.value = 0
+		};
+		if (environCallback(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value) {
+			int v = (int) strtol(var.value, NULL, 10);
+			if (v < 0) {
+				v = 0;
+			} else if (v > 100) {
+				v = 100;
+			}
+			volumes[i] = v;
+		}
+	}
+#ifdef M_CORE_GB
+	if (core->platform(core) == mPLATFORM_GB) {
+		struct GB* gb = core->board;
+		for (i = 0; i < 4; ++i) {
+			gb->audio.userVolumeCh[i] = volumes[i];
+		}
+	}
+#endif
+#ifdef M_CORE_GBA
+	if (core->platform(core) == mPLATFORM_GBA) {
+		struct GBA* gba = core->board;
+		for (i = 0; i < 4; ++i) {
+			gba->audio.psg.userVolumeCh[i] = volumes[i];
+		}
+		gba->audio.userVolumeCh[0] = volumes[4];
+		gba->audio.userVolumeCh[1] = volumes[5];
+	}
+#endif
+}
+
 /* Video post processing */
 #if defined(COLOR_16_BIT) && defined(COLOR_5_6_5)
 
@@ -1348,6 +1397,7 @@ static void _reloadSettings(void) {
 
 	_loadFrameskipSettings(&opts);
 	_loadAudioLowPassFilterSettings();
+	_loadAudioChannelVolumeSettings();
 
 	var.key = "mgba_idle_optimization";
 	var.value = 0;
@@ -1681,6 +1731,7 @@ void retro_run(void) {
 
 		_loadFrameskipSettings(NULL);
 		_loadAudioLowPassFilterSettings();
+		_loadAudioChannelVolumeSettings();
 
 #if defined(COLOR_16_BIT) && defined(COLOR_5_6_5)
 		_loadPostProcessingSettings();

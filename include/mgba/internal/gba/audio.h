@@ -86,6 +86,7 @@ struct GBAAudio {
 	bool forceDisableChA;
 	bool forceDisableChB;
 	int masterVolume;
+	int userVolumeCh[2];
 
 	struct mTimingEvent sampleEvent;
 };
