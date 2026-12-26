@@ -28,7 +28,7 @@ struct GBVideoSoftwareRenderer {
 	int outputBufferStride;
 
 	// TODO: Implement the pixel FIFO
-	uint32_t row[GB_VIDEO_HORIZONTAL_PIXELS + 8];
+	uint32_t row[GB_VIDEO_HORIZONTAL_PIXELS_MAX + 8];
 
 	mColor palette[192];
 	uint8_t lookup[192];

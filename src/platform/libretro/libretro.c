@@ -52,7 +52,11 @@ static unsigned targetSampleRate = GBA_RESAMPLED_RATE;
 #define SAMPLES_PER_FRAME_MOVING_AVG_ALPHA (1.0f / 180.0f)
 #define EVENT_RATE 60
 
+#ifdef M_CORE_GB
+#define VIDEO_WIDTH_MAX  GB_VIDEO_HORIZONTAL_PIXELS_MAX
+#else
 #define VIDEO_WIDTH_MAX  256
+#endif
 #define VIDEO_HEIGHT_MAX 224
 #define VIDEO_BUFF_SIZE  (VIDEO_WIDTH_MAX * VIDEO_HEIGHT_MAX * sizeof(mColor))
 
@@ -1168,6 +1172,106 @@ static void _updateGbPal(void) {
 		}
 	}
 }
+
+static int gbAspectRatioDarken = 0;
+
+static void _darkenGbMargins(mColor* buf, unsigned width, unsigned height) {
+	if (gbAspectRatioDarken <= 0 || width <= GB_VIDEO_HORIZONTAL_PIXELS) {
+		return;
+	}
+	struct GB* gb = core->board;
+	if (!gb || ((gb->model & GB_MODEL_SGB) && gb->video.sgbBorders)) {
+		return;
+	}
+	unsigned pad = (width - GB_VIDEO_HORIZONTAL_PIXELS) / 2;
+	unsigned rightStart = pad + GB_VIDEO_HORIZONTAL_PIXELS;
+	unsigned keep = 256 - (gbAspectRatioDarken * 256) / 100;
+	if (gbAspectRatioDarken >= 100) {
+		keep = 0;
+	}
+	unsigned y, x;
+	for (y = 0; y < height; ++y) {
+		mColor* row = buf + y * VIDEO_WIDTH_MAX;
+		if (keep == 0) {
+			memset(row, 0, pad * sizeof(mColor));
+			memset(row + rightStart, 0, (width - rightStart) * sizeof(mColor));
+			continue;
+		}
+		for (x = 0; x < pad; ++x) {
+			mColor pixel = row[x];
+#if defined(COLOR_16_BIT) && defined(COLOR_5_6_5)
+			unsigned r = (((pixel >> 11) & 0x1F) * keep) >> 8;
+			unsigned g = (((pixel >> 5) & 0x3F) * keep) >> 8;
+			unsigned b = ((pixel & 0x1F) * keep) >> 8;
+			row[x] = (mColor) ((r << 11) | (g << 5) | b);
+#else
+			unsigned r = (((pixel >> 16) & 0xFF) * keep) >> 8;
+			unsigned g = (((pixel >> 8) & 0xFF) * keep) >> 8;
+			unsigned b = ((pixel & 0xFF) * keep) >> 8;
+			row[x] = (pixel & 0xFF000000) | (r << 16) | (g << 8) | b;
+#endif
+		}
+		for (x = rightStart; x < width; ++x) {
+			mColor pixel = row[x];
+#if defined(COLOR_16_BIT) && defined(COLOR_5_6_5)
+			unsigned r = (((pixel >> 11) & 0x1F) * keep) >> 8;
+			unsigned g = (((pixel >> 5) & 0x3F) * keep) >> 8;
+			unsigned b = ((pixel & 0x1F) * keep) >> 8;
+			row[x] = (mColor) ((r << 11) | (g << 5) | b);
+#else
+			unsigned r = (((pixel >> 16) & 0xFF) * keep) >> 8;
+			unsigned g = (((pixel >> 8) & 0xFF) * keep) >> 8;
+			unsigned b = ((pixel & 0xFF) * keep) >> 8;
+			row[x] = (pixel & 0xFF000000) | (r << 16) | (g << 8) | b;
+#endif
+		}
+	}
+}
+
+static void _updateGbAspectRatio(bool notifyFrontend) {
+	if (!core || core->platform(core) != mPLATFORM_GB) {
+		return;
+	}
+	struct GB* gb = core->board;
+	if (!gb) {
+		return;
+	}
+	struct retro_variable var = {
+		.key = "mgba_gb_aspect_ratio_darken",
+		.value = 0
+	};
+	gbAspectRatioDarken = 0;
+	if (environCallback(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value) {
+		gbAspectRatioDarken = (int) strtol(var.value, NULL, 10);
+	}
+	int newWidth = GB_VIDEO_HORIZONTAL_PIXELS;
+	var.key = "mgba_gb_aspect_ratio";
+	var.value = 0;
+	if (environCallback(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value) {
+		if (strcmp(var.value, "4:3") == 0) {
+			newWidth = 192;
+		} else if (strcmp(var.value, "3:2") == 0) {
+			newWidth = 216;
+		} else if (strcmp(var.value, "16:10") == 0) {
+			newWidth = 232;
+		} else if (strcmp(var.value, "16:9") == 0) {
+			newWidth = SGB_VIDEO_HORIZONTAL_PIXELS;
+		} else if (strcmp(var.value, "21:9") == 0) {
+			newWidth = GB_VIDEO_HORIZONTAL_PIXELS_MAX;
+		}
+	}
+	if (newWidth != gb->video.horizontalPixels) {
+		gb->video.horizontalPixels = newWidth;
+		if (gb->video.renderer) {
+			gb->video.renderer->horizontalPixels = newWidth;
+		}
+		if (notifyFrontend && (!(gb->model & GB_MODEL_SGB) || !gb->video.sgbBorders)) {
+			struct retro_system_av_info info;
+			retro_get_system_av_info(&info);
+			environCallback(RETRO_ENVIRONMENT_SET_GEOMETRY, &info.geometry);
+		}
+	}
+}
 #endif
 
 static void _reloadSettings(void) {
@@ -1219,6 +1323,7 @@ static void _reloadSettings(void) {
 	}
 
 	_updateGbPal();
+	_updateGbAspectRatio(false);
 #endif
 
 	var.key = "mgba_use_bios";
@@ -1362,8 +1467,13 @@ void retro_get_system_av_info(struct retro_system_av_info* info) {
 	core->baseVideoSize(core, &width, &height);
 	info->geometry.max_width = width;
 	info->geometry.max_height = height;
+#ifdef M_CORE_GB
+	if (core->platform(core) == mPLATFORM_GB && info->geometry.max_width < VIDEO_WIDTH_MAX) {
+		info->geometry.max_width = VIDEO_WIDTH_MAX;
+	}
+#endif
 
-	info->geometry.aspect_ratio = width / (double) height;
+	info->geometry.aspect_ratio = info->geometry.base_width / (double) info->geometry.base_height;
 	info->timing.fps = core->frequency(core) / (float) core->frameCycles(core);
 
 #ifdef M_CORE_GBA
@@ -1577,6 +1687,7 @@ void retro_run(void) {
 #endif
 #ifdef M_CORE_GB
 		_updateGbPal();
+		_updateGbAspectRatio(true);
 #endif
 	}
 
@@ -1707,6 +1818,11 @@ void retro_run(void) {
 	}
 
 	if (!skipFrame) {
+#ifdef M_CORE_GB
+		if (core->platform(core) == mPLATFORM_GB) {
+			_darkenGbMargins(outputBuffer, width, height);
+		}
+#endif
 #if defined(COLOR_16_BIT) && defined(COLOR_5_6_5)
 		if (videoPostProcess) {
 			videoPostProcess(width, height);

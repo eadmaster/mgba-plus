@@ -307,6 +307,7 @@ void GBVideoInit(struct GBVideo* video) {
 	video->dmgPalette[11] = 0x0000;
 
 	video->sgbBorders = true;
+	video->horizontalPixels = GB_VIDEO_HORIZONTAL_PIXELS;
 }
 
 void GBVideoReset(struct GBVideo* video) {
@@ -484,6 +485,7 @@ void GBVideoAssociateRenderer(struct GBVideo* video, struct GBVideoRenderer* ren
 	}
 	video->renderer = renderer;
 	renderer->vram = video->vram;
+	renderer->horizontalPixels = video->horizontalPixels > 0 ? video->horizontalPixels : GB_VIDEO_HORIZONTAL_PIXELS;
 	video->renderer->init(video->renderer, video->p->model, video->sgbBorders);
 }
 
@@ -642,9 +644,32 @@ void _endMode2(struct mTiming* timing, void* context, uint32_t cyclesLate) {
 	mTimingSchedule(timing, &video->modeEvent, (next << 1) - cyclesLate);
 }
 
+static inline int _activeWidth(const struct GBVideo* video) {
+	if ((video->p->model & GB_MODEL_SGB) && video->sgbBorders) {
+		return GB_VIDEO_HORIZONTAL_PIXELS;
+	}
+	return video->horizontalPixels > 0 ? video->horizontalPixels : GB_VIDEO_HORIZONTAL_PIXELS;
+}
+
+static inline int _horizontalPad(const struct GBVideo* video) {
+	int width = _activeWidth(video);
+	return width > GB_VIDEO_HORIZONTAL_PIXELS ? (width - GB_VIDEO_HORIZONTAL_PIXELS) / 2 : 0;
+}
+
 void _endMode3(struct mTiming* timing, void* context, uint32_t cyclesLate) {
 	struct GBVideo* video = context;
 	GBVideoProcessDots(video, cyclesLate);
+	int activeWidth = _activeWidth(video);
+	int pad = _horizontalPad(video);
+	if (activeWidth > GB_VIDEO_HORIZONTAL_PIXELS && video->frameskipCounter <= 0) {
+		int oldX = video->x < 0 ? 0 : video->x;
+		if (oldX == 0 && pad > 0) {
+			video->renderer->drawRange(video->renderer, 0, pad, video->ly);
+		}
+		if (oldX + pad < activeWidth) {
+			video->renderer->drawRange(video->renderer, oldX + pad, activeWidth, video->ly);
+		}
+	}
 	if (video->ly < GB_VIDEO_VERTICAL_PIXELS && video->p->memory.isHdma && video->p->memory.io[GB_REG_HDMA5] != 0xFF) {
 		video->p->memory.hdmaRemaining = 0x10;
 		video->p->cpuBlocked = true;
@@ -721,7 +746,11 @@ void GBVideoProcessDots(struct GBVideo* video, uint32_t cyclesLate) {
 		oldX = 0;
 	}
 	if (video->frameskipCounter <= 0) {
-		video->renderer->drawRange(video->renderer, oldX, video->x, video->ly);
+		int pad = _horizontalPad(video);
+		if (oldX == 0 && pad > 0) {
+			video->renderer->drawRange(video->renderer, 0, pad, video->ly);
+		}
+		video->renderer->drawRange(video->renderer, oldX + pad, video->x + pad, video->ly);
 	}
 }
 

@@ -5,27 +5,27 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 #include <mgba/gb/core.h>
 
-#include <mgba/core/core.h>
-#include <mgba/internal/debugger/symbols.h>
-#include <mgba/internal/gb/cheats.h>
-#include <mgba/internal/gb/debugger/cli.h>
-#include <mgba/internal/gb/debugger/debugger.h>
-#include <mgba/internal/gb/debugger/symbols.h>
-#include <mgba/internal/gb/io.h>
-#include <mgba/internal/gb/gb.h>
-#include <mgba/internal/gb/mbc.h>
-#include <mgba/internal/gb/overrides.h>
-#include <mgba/internal/gb/renderers/software.h>
-#include <mgba/internal/gb/renderers/proxy.h>
-#include <mgba/internal/gb/serialize.h>
-#include <mgba/internal/sm83/sm83.h>
-#include <mgba/internal/sm83/debugger/debugger.h>
 #include <mgba-util/crc32.h>
 #include <mgba-util/md5.h>
 #include <mgba-util/memory.h>
 #include <mgba-util/patch.h>
 #include <mgba-util/sha1.h>
 #include <mgba-util/vfs.h>
+#include <mgba/core/core.h>
+#include <mgba/internal/debugger/symbols.h>
+#include <mgba/internal/gb/cheats.h>
+#include <mgba/internal/gb/debugger/cli.h>
+#include <mgba/internal/gb/debugger/debugger.h>
+#include <mgba/internal/gb/debugger/symbols.h>
+#include <mgba/internal/gb/gb.h>
+#include <mgba/internal/gb/io.h>
+#include <mgba/internal/gb/mbc.h>
+#include <mgba/internal/gb/overrides.h>
+#include <mgba/internal/gb/renderers/proxy.h>
+#include <mgba/internal/gb/renderers/software.h>
+#include <mgba/internal/gb/serialize.h>
+#include <mgba/internal/sm83/debugger/debugger.h>
+#include <mgba/internal/sm83/sm83.h>
 
 static const struct mCoreChannelInfo _GBVideoLayers[] = {
 	{ GB_LAYER_BACKGROUND, "bg", "Background", NULL },
@@ -42,50 +42,62 @@ static const struct mCoreChannelInfo _GBAudioChannels[] = {
 
 static const struct mCoreMemoryBlock _GBMemoryBlocks[] = {
 	{ -1, "mem", "All", "All", 0, 0x10000, 0x10000, mCORE_MEMORY_VIRTUAL },
-	{ GB_REGION_CART_BANK0, "cart0", "ROM Bank", "Game Pak (32kiB)", GB_BASE_CART_BANK0, GB_BASE_CART_BANK0 + GB_SIZE_CART_BANK0 * 2, 0x800000, mCORE_MEMORY_READ | mCORE_MEMORY_WORM | mCORE_MEMORY_MAPPED, 511, GB_BASE_CART_BANK0 + GB_SIZE_CART_BANK0 },
-	{ GB_REGION_VRAM, "vram", "VRAM", "Video RAM (8kiB)", GB_BASE_VRAM, GB_BASE_VRAM + GB_SIZE_VRAM, GB_SIZE_VRAM, mCORE_MEMORY_RW | mCORE_MEMORY_MAPPED },
-	{ GB_REGION_EXTERNAL_RAM, "sram", "SRAM", "External RAM (8kiB)", GB_BASE_EXTERNAL_RAM, GB_BASE_EXTERNAL_RAM + GB_SIZE_EXTERNAL_RAM, GB_SIZE_EXTERNAL_RAM * 4, mCORE_MEMORY_RW | mCORE_MEMORY_MAPPED, 3 },
-	{ GB_REGION_WORKING_RAM_BANK0, "wram", "WRAM", "Working RAM (8kiB)", GB_BASE_WORKING_RAM_BANK0, GB_BASE_WORKING_RAM_BANK0 + GB_SIZE_WORKING_RAM_BANK0 * 2 , GB_SIZE_WORKING_RAM_BANK0 * 2, mCORE_MEMORY_RW | mCORE_MEMORY_MAPPED },
-	{ GB_BASE_OAM, "oam", "OAM", "OBJ Attribute Memory", GB_BASE_OAM, GB_BASE_OAM + GB_SIZE_OAM, GB_SIZE_OAM, mCORE_MEMORY_RW | mCORE_MEMORY_MAPPED },
-	{ GB_BASE_IO, "io", "MMIO", "Memory-Mapped I/O", GB_BASE_IO, GB_BASE_IO + GB_SIZE_IO, GB_SIZE_IO, mCORE_MEMORY_RW | mCORE_MEMORY_MAPPED },
-	{ GB_BASE_HRAM, "hram", "HRAM", "High RAM", GB_BASE_HRAM, GB_BASE_HRAM + GB_SIZE_HRAM, GB_SIZE_HRAM, mCORE_MEMORY_RW | mCORE_MEMORY_MAPPED },
+	{ GB_REGION_CART_BANK0, "cart0", "ROM Bank", "Game Pak (32kiB)", GB_BASE_CART_BANK0,
+	  GB_BASE_CART_BANK0 + GB_SIZE_CART_BANK0 * 2, 0x800000,
+	  mCORE_MEMORY_READ | mCORE_MEMORY_WORM | mCORE_MEMORY_MAPPED, 511, GB_BASE_CART_BANK0 + GB_SIZE_CART_BANK0 },
+	{ GB_REGION_VRAM, "vram", "VRAM", "Video RAM (8kiB)", GB_BASE_VRAM, GB_BASE_VRAM + GB_SIZE_VRAM, GB_SIZE_VRAM,
+	  mCORE_MEMORY_RW | mCORE_MEMORY_MAPPED },
+	{ GB_REGION_EXTERNAL_RAM, "sram", "SRAM", "External RAM (8kiB)", GB_BASE_EXTERNAL_RAM,
+	  GB_BASE_EXTERNAL_RAM + GB_SIZE_EXTERNAL_RAM, GB_SIZE_EXTERNAL_RAM * 4, mCORE_MEMORY_RW | mCORE_MEMORY_MAPPED, 3 },
+	{ GB_REGION_WORKING_RAM_BANK0, "wram", "WRAM", "Working RAM (8kiB)", GB_BASE_WORKING_RAM_BANK0,
+	  GB_BASE_WORKING_RAM_BANK0 + GB_SIZE_WORKING_RAM_BANK0 * 2, GB_SIZE_WORKING_RAM_BANK0 * 2,
+	  mCORE_MEMORY_RW | mCORE_MEMORY_MAPPED },
+	{ GB_BASE_OAM, "oam", "OAM", "OBJ Attribute Memory", GB_BASE_OAM, GB_BASE_OAM + GB_SIZE_OAM, GB_SIZE_OAM,
+	  mCORE_MEMORY_RW | mCORE_MEMORY_MAPPED },
+	{ GB_BASE_IO, "io", "MMIO", "Memory-Mapped I/O", GB_BASE_IO, GB_BASE_IO + GB_SIZE_IO, GB_SIZE_IO,
+	  mCORE_MEMORY_RW | mCORE_MEMORY_MAPPED },
+	{ GB_BASE_HRAM, "hram", "HRAM", "High RAM", GB_BASE_HRAM, GB_BASE_HRAM + GB_SIZE_HRAM, GB_SIZE_HRAM,
+	  mCORE_MEMORY_RW | mCORE_MEMORY_MAPPED },
 };
 
 static const struct mCoreMemoryBlock _GBCMemoryBlocks[] = {
 	{ -1, "mem", "All", "All", 0, 0x10000, 0x10000, mCORE_MEMORY_VIRTUAL },
-	{ GB_REGION_CART_BANK0, "cart0", "ROM Bank", "Game Pak (32kiB)", GB_BASE_CART_BANK0, GB_BASE_CART_BANK0 + GB_SIZE_CART_BANK0 * 2, 0x800000, mCORE_MEMORY_READ | mCORE_MEMORY_WORM | mCORE_MEMORY_MAPPED, 511, GB_BASE_CART_BANK0 + GB_SIZE_CART_BANK0 },
-	{ GB_REGION_VRAM, "vram", "VRAM", "Video RAM (8kiB)", GB_BASE_VRAM, GB_BASE_VRAM + GB_SIZE_VRAM, GB_SIZE_VRAM * 2, mCORE_MEMORY_RW | mCORE_MEMORY_MAPPED, 1 },
-	{ GB_REGION_EXTERNAL_RAM, "sram", "SRAM", "External RAM (8kiB)", GB_BASE_EXTERNAL_RAM, GB_BASE_EXTERNAL_RAM + GB_SIZE_EXTERNAL_RAM, GB_SIZE_EXTERNAL_RAM * 4, mCORE_MEMORY_RW | mCORE_MEMORY_MAPPED, 3 },
-	{ GB_REGION_WORKING_RAM_BANK0, "wram", "WRAM", "Working RAM (8kiB)", GB_BASE_WORKING_RAM_BANK0, GB_BASE_WORKING_RAM_BANK0 + GB_SIZE_WORKING_RAM_BANK0 * 2, GB_SIZE_WORKING_RAM_BANK0 * 8, mCORE_MEMORY_RW | mCORE_MEMORY_MAPPED, 7, GB_BASE_WORKING_RAM_BANK0 + GB_SIZE_WORKING_RAM_BANK0 },
-	{ GB_BASE_OAM, "oam", "OAM", "OBJ Attribute Memory", GB_BASE_OAM, GB_BASE_OAM + GB_SIZE_OAM, GB_SIZE_OAM, mCORE_MEMORY_RW | mCORE_MEMORY_MAPPED },
-	{ GB_BASE_IO, "io", "MMIO", "Memory-Mapped I/O", GB_BASE_IO, GB_BASE_IO + GB_SIZE_IO, GB_SIZE_IO, mCORE_MEMORY_RW | mCORE_MEMORY_MAPPED },
-	{ GB_BASE_HRAM, "hram", "HRAM", "High RAM", GB_BASE_HRAM, GB_BASE_HRAM + GB_SIZE_HRAM, GB_SIZE_HRAM, mCORE_MEMORY_RW | mCORE_MEMORY_MAPPED },
+	{ GB_REGION_CART_BANK0, "cart0", "ROM Bank", "Game Pak (32kiB)", GB_BASE_CART_BANK0,
+	  GB_BASE_CART_BANK0 + GB_SIZE_CART_BANK0 * 2, 0x800000,
+	  mCORE_MEMORY_READ | mCORE_MEMORY_WORM | mCORE_MEMORY_MAPPED, 511, GB_BASE_CART_BANK0 + GB_SIZE_CART_BANK0 },
+	{ GB_REGION_VRAM, "vram", "VRAM", "Video RAM (8kiB)", GB_BASE_VRAM, GB_BASE_VRAM + GB_SIZE_VRAM, GB_SIZE_VRAM * 2,
+	  mCORE_MEMORY_RW | mCORE_MEMORY_MAPPED, 1 },
+	{ GB_REGION_EXTERNAL_RAM, "sram", "SRAM", "External RAM (8kiB)", GB_BASE_EXTERNAL_RAM,
+	  GB_BASE_EXTERNAL_RAM + GB_SIZE_EXTERNAL_RAM, GB_SIZE_EXTERNAL_RAM * 4, mCORE_MEMORY_RW | mCORE_MEMORY_MAPPED, 3 },
+	{ GB_REGION_WORKING_RAM_BANK0, "wram", "WRAM", "Working RAM (8kiB)", GB_BASE_WORKING_RAM_BANK0,
+	  GB_BASE_WORKING_RAM_BANK0 + GB_SIZE_WORKING_RAM_BANK0 * 2, GB_SIZE_WORKING_RAM_BANK0 * 8,
+	  mCORE_MEMORY_RW | mCORE_MEMORY_MAPPED, 7, GB_BASE_WORKING_RAM_BANK0 + GB_SIZE_WORKING_RAM_BANK0 },
+	{ GB_BASE_OAM, "oam", "OAM", "OBJ Attribute Memory", GB_BASE_OAM, GB_BASE_OAM + GB_SIZE_OAM, GB_SIZE_OAM,
+	  mCORE_MEMORY_RW | mCORE_MEMORY_MAPPED },
+	{ GB_BASE_IO, "io", "MMIO", "Memory-Mapped I/O", GB_BASE_IO, GB_BASE_IO + GB_SIZE_IO, GB_SIZE_IO,
+	  mCORE_MEMORY_RW | mCORE_MEMORY_MAPPED },
+	{ GB_BASE_HRAM, "hram", "HRAM", "High RAM", GB_BASE_HRAM, GB_BASE_HRAM + GB_SIZE_HRAM, GB_SIZE_HRAM,
+	  mCORE_MEMORY_RW | mCORE_MEMORY_MAPPED },
 };
 
-static const struct mCoreScreenRegion _GBScreenRegions[] = {
-	{ 0, "Screen", 0, 0, GB_VIDEO_HORIZONTAL_PIXELS, GB_VIDEO_VERTICAL_PIXELS }
-};
+static const struct mCoreScreenRegion _GBScreenRegions[] = { { 0, "Screen", 0, 0, GB_VIDEO_HORIZONTAL_PIXELS,
+	                                                           GB_VIDEO_VERTICAL_PIXELS } };
 
 static const struct mCoreScreenRegion _SGBScreenRegions[] = {
-	{ 0, "Screen", (SGB_VIDEO_HORIZONTAL_PIXELS - GB_VIDEO_HORIZONTAL_PIXELS) / 2, (SGB_VIDEO_VERTICAL_PIXELS - GB_VIDEO_VERTICAL_PIXELS) / 2, GB_VIDEO_HORIZONTAL_PIXELS, GB_VIDEO_VERTICAL_PIXELS },
+	{ 0, "Screen", (SGB_VIDEO_HORIZONTAL_PIXELS - GB_VIDEO_HORIZONTAL_PIXELS) / 2,
+	  (SGB_VIDEO_VERTICAL_PIXELS - GB_VIDEO_VERTICAL_PIXELS) / 2, GB_VIDEO_HORIZONTAL_PIXELS,
+	  GB_VIDEO_VERTICAL_PIXELS },
 	{ 1, "Border", 0, 0, SGB_VIDEO_HORIZONTAL_PIXELS, SGB_VIDEO_VERTICAL_PIXELS },
 };
 
 static const struct mCoreRegisterInfo _GBRegisters[] = {
-	{ "b", NULL, 1, 0xFF, mCORE_REGISTER_GPR },
-	{ "c", NULL, 1, 0xFF, mCORE_REGISTER_GPR },
-	{ "d", NULL, 1, 0xFF, mCORE_REGISTER_GPR },
-	{ "e", NULL, 1, 0xFF, mCORE_REGISTER_GPR },
-	{ "h", NULL, 1, 0xFF, mCORE_REGISTER_GPR },
-	{ "l", NULL, 1, 0xFF, mCORE_REGISTER_GPR },
-	{ "a", NULL, 1, 0xFF, mCORE_REGISTER_GPR },
-	{ "f", NULL, 1, 0xF0, mCORE_REGISTER_GPR },
-	{ "bc", NULL, 2, 0xFFFF, mCORE_REGISTER_GPR },
-	{ "de", NULL, 2, 0xFFFF, mCORE_REGISTER_GPR },
-	{ "hl", NULL, 2, 0xFFFF, mCORE_REGISTER_GPR },
-	{ "af", NULL, 2, 0xFFF0, mCORE_REGISTER_GPR },
-	{ "pc", NULL, 2, 0xFFFF, mCORE_REGISTER_GPR },
-	{ "sp", NULL, 2, 0xFFFF, mCORE_REGISTER_GPR },
+	{ "b", NULL, 1, 0xFF, mCORE_REGISTER_GPR },    { "c", NULL, 1, 0xFF, mCORE_REGISTER_GPR },
+	{ "d", NULL, 1, 0xFF, mCORE_REGISTER_GPR },    { "e", NULL, 1, 0xFF, mCORE_REGISTER_GPR },
+	{ "h", NULL, 1, 0xFF, mCORE_REGISTER_GPR },    { "l", NULL, 1, 0xFF, mCORE_REGISTER_GPR },
+	{ "a", NULL, 1, 0xFF, mCORE_REGISTER_GPR },    { "f", NULL, 1, 0xF0, mCORE_REGISTER_GPR },
+	{ "bc", NULL, 2, 0xFFFF, mCORE_REGISTER_GPR }, { "de", NULL, 2, 0xFFFF, mCORE_REGISTER_GPR },
+	{ "hl", NULL, 2, 0xFFFF, mCORE_REGISTER_GPR }, { "af", NULL, 2, 0xFFF0, mCORE_REGISTER_GPR },
+	{ "pc", NULL, 2, 0xFFFF, mCORE_REGISTER_GPR }, { "sp", NULL, 2, 0xFFFF, mCORE_REGISTER_GPR },
 };
 
 struct mVideoLogContext;
@@ -385,7 +397,7 @@ static void _GBCoreBaseVideoSize(const struct mCore* core, unsigned* width, unsi
 static void _GBCoreCurrentVideoSize(const struct mCore* core, unsigned* width, unsigned* height) {
 	const struct GB* gb = core->board;
 	if (gb && (!(gb->model & GB_MODEL_SGB) || !gb->video.sgbBorders)) {
-		*width = GB_VIDEO_HORIZONTAL_PIXELS;
+		*width = gb->video.horizontalPixels > 0 ? gb->video.horizontalPixels : GB_VIDEO_HORIZONTAL_PIXELS;
 		*height = GB_VIDEO_VERTICAL_PIXELS;
 	} else {
 		*width = SGB_VIDEO_HORIZONTAL_PIXELS;
@@ -572,7 +584,8 @@ static void _GBCoreReset(struct mCore* core) {
 		const struct GBCartridge* cart = (const struct GBCartridge*) &gb->memory.rom[0x100];
 		if (!gbcore->hasOverride) {
 			gbcore->override.headerCrc32 = doCrc32(cart, sizeof(*cart));
-			gbcore->hasOverride = GBOverrideFind(gbcore->overrides, &gbcore->override) || (doColorOverride && GBOverrideColorFind(&gbcore->override, doColorOverride));
+			gbcore->hasOverride = GBOverrideFind(gbcore->overrides, &gbcore->override) ||
+			    (doColorOverride && GBOverrideColorFind(&gbcore->override, doColorOverride));
 		}
 		if (gbcore->hasOverride) {
 			GBOverrideApply(gb, &gbcore->override);
@@ -804,7 +817,7 @@ static uint32_t _GBCoreFrameCounter(const struct mCore* core) {
 	return gb->video.frameCounter;
 }
 
-static int32_t _GBCoreFrameCycles(const  struct mCore* core) {
+static int32_t _GBCoreFrameCycles(const struct mCore* core) {
 	UNUSED(core);
 	return GB_VIDEO_TOTAL_LENGTH;
 }
@@ -863,7 +876,7 @@ static uint32_t _GBCoreBusRead16(struct mCore* core, uint32_t address) {
 static uint32_t _GBCoreBusRead32(struct mCore* core, uint32_t address) {
 	struct SM83Core* cpu = core->cpu;
 	return cpu->memory.load8(cpu, address) | (cpu->memory.load8(cpu, address + 1) << 8) |
-	       (cpu->memory.load8(cpu, address + 2) << 16) | (cpu->memory.load8(cpu, address + 3) << 24);
+	    (cpu->memory.load8(cpu, address + 2) << 16) | (cpu->memory.load8(cpu, address + 3) << 24);
 }
 
 static void _GBCoreBusWrite8(struct mCore* core, uint32_t address, uint8_t value) {
@@ -898,7 +911,7 @@ static uint32_t _GBCoreRawRead16(struct mCore* core, uint32_t address, int segme
 static uint32_t _GBCoreRawRead32(struct mCore* core, uint32_t address, int segment) {
 	struct SM83Core* cpu = core->cpu;
 	return GBView8(cpu, address, segment) | (GBView8(cpu, address + 1, segment) << 8) |
-	       (GBView8(cpu, address + 2, segment) << 16) | (GBView8(cpu, address + 3, segment) << 24);
+	    (GBView8(cpu, address + 2, segment) << 16) | (GBView8(cpu, address + 3, segment) << 24);
 }
 
 static void _GBCoreRawWrite8(struct mCore* core, uint32_t address, int segment, uint8_t value) {
@@ -1422,7 +1435,7 @@ struct mCore* GBCoreCreate(void) {
 }
 
 #ifndef MINIMAL_CORE
-static void _GBVLPStartFrameCallback(void *context) {
+static void _GBVLPStartFrameCallback(void* context) {
 	struct mCore* core = context;
 	struct GBCore* gbcore = (struct GBCore*) core;
 	struct GB* gb = core->board;

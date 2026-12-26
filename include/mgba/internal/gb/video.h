@@ -24,6 +24,7 @@ enum {
 
 	SGB_VIDEO_HORIZONTAL_PIXELS = 256,
 	SGB_VIDEO_VERTICAL_PIXELS = 224,
+	GB_VIDEO_HORIZONTAL_PIXELS_MAX = 336,
 
 	// TODO: Figure out exact lengths
 	GB_VIDEO_MODE_2_LENGTH = 80,
@@ -111,6 +112,8 @@ struct GBVideoRenderer {
 	bool highlightWIN;
 	mColor highlightColor;
 	uint8_t highlightAmount;
+
+	int horizontalPixels;
 };
 
 DECL_BITFIELD(GBRegisterLCDC, uint8_t);
@@ -165,6 +168,7 @@ struct GBVideo {
 	uint16_t palette[64];
 
 	bool sgbBorders;
+	int horizontalPixels;
 
 	uint32_t frameCounter;
 	int frameskip;

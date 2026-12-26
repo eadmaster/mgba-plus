@@ -39,7 +39,7 @@ static void GBVideoSoftwareRendererPutPixels(struct GBVideoRenderer* renderer, s
 static void GBVideoSoftwareRendererDrawBackground(struct GBVideoSoftwareRenderer* renderer, uint8_t* maps, int startX,
                                                   int endX, int sx, int sy, bool highlight);
 static void GBVideoSoftwareRendererDrawObj(struct GBVideoSoftwareRenderer* renderer, struct GBVideoRendererSprite* obj,
-                                           int startX, int endX, int y);
+                                           int startX, int endX, int y, int pad);
 static void GBLoadPaletteOverrides(const char* filename);
 
 static void _clearScreen(struct GBVideoSoftwareRenderer* renderer) {
@@ -47,11 +47,12 @@ static void _clearScreen(struct GBVideoSoftwareRenderer* renderer) {
 	if (renderer->model & GB_MODEL_SGB) {
 		return;
 	}
+	int width = renderer->d.horizontalPixels > 0 ? renderer->d.horizontalPixels : GB_VIDEO_HORIZONTAL_PIXELS;
 	int y;
 	for (y = 0; y < GB_VIDEO_VERTICAL_PIXELS; ++y) {
 		mColor* row = &renderer->outputBuffer[renderer->outputBufferStride * y + sgbOffset];
 		int x;
-		for (x = 0; x < GB_VIDEO_HORIZONTAL_PIXELS; x += 4) {
+		for (x = 0; x < width; x += 4) {
 			row[x + 0] = renderer->palette[0];
 			row[x + 1] = renderer->palette[0];
 			row[x + 2] = renderer->palette[0];
@@ -617,8 +618,14 @@ static void _cleanOAM(struct GBVideoSoftwareRenderer* renderer, int y) {
 
 static void GBVideoSoftwareRendererDrawRange(struct GBVideoRenderer* renderer, int startX, int endX, int y) {
 	struct GBVideoSoftwareRenderer* softwareRenderer = (struct GBVideoSoftwareRenderer*) renderer;
+	int pad = 0;
+	if (!(softwareRenderer->model & GB_MODEL_SGB) || !softwareRenderer->sgbBorders) {
+		if (softwareRenderer->d.horizontalPixels > GB_VIDEO_HORIZONTAL_PIXELS) {
+			pad = (softwareRenderer->d.horizontalPixels - GB_VIDEO_HORIZONTAL_PIXELS) / 2;
+		}
+	}
 	softwareRenderer->lastY = y;
-	softwareRenderer->lastX = endX;
+	softwareRenderer->lastX = endX - pad;
 	if (startX >= endX) {
 		return;
 	}
@@ -631,7 +638,7 @@ static void GBVideoSoftwareRendererDrawRange(struct GBVideoRenderer* renderer, i
 	}
 	if (GBRegisterLCDCIsBgEnable(softwareRenderer->lcdc) || softwareRenderer->model >= GB_MODEL_CGB) {
 		int wy = softwareRenderer->wy + softwareRenderer->currentWy;
-		int wx = softwareRenderer->wx + softwareRenderer->currentWx - 7;
+		int wx = softwareRenderer->wx + softwareRenderer->currentWx - 7 + pad;
 		if (GBRegisterLCDCIsWindow(softwareRenderer->lcdc) && wy == y && wx <= endX) {
 			softwareRenderer->hasWindow = true;
 		}
@@ -639,7 +646,7 @@ static void GBVideoSoftwareRendererDrawRange(struct GBVideoRenderer* renderer, i
 		    !softwareRenderer->d.disableWIN) {
 			if (wx > 0 && !softwareRenderer->d.disableBG) {
 				GBVideoSoftwareRendererDrawBackground(
-				    softwareRenderer, maps, startX, wx, softwareRenderer->scx - softwareRenderer->offsetScx,
+				    softwareRenderer, maps, startX, wx, softwareRenderer->scx - softwareRenderer->offsetScx - pad,
 				    softwareRenderer->scy + y - softwareRenderer->offsetScy, renderer->highlightBG);
 			}
 
@@ -651,7 +658,7 @@ static void GBVideoSoftwareRendererDrawRange(struct GBVideoRenderer* renderer, i
 			                                      y - wy - softwareRenderer->offsetWy, renderer->highlightWIN);
 		} else if (!softwareRenderer->d.disableBG) {
 			GBVideoSoftwareRendererDrawBackground(
-			    softwareRenderer, maps, startX, endX, softwareRenderer->scx - softwareRenderer->offsetScx,
+			    softwareRenderer, maps, startX, endX, softwareRenderer->scx - softwareRenderer->offsetScx - pad,
 			    softwareRenderer->scy + y - softwareRenderer->offsetScy, renderer->highlightBG);
 		}
 	} else if (!softwareRenderer->d.disableBG) {
@@ -664,7 +671,7 @@ static void GBVideoSoftwareRendererDrawRange(struct GBVideoRenderer* renderer, i
 	if (GBRegisterLCDCIsObjEnable(softwareRenderer->lcdc) && !softwareRenderer->d.disableOBJ) {
 		int i;
 		for (i = 0; i < softwareRenderer->objMax; ++i) {
-			GBVideoSoftwareRendererDrawObj(softwareRenderer, &softwareRenderer->obj[i], startX, endX, y);
+			GBVideoSoftwareRendererDrawObj(softwareRenderer, &softwareRenderer->obj[i], startX, endX, y, pad);
 		}
 	}
 
@@ -1173,8 +1180,8 @@ static void GBVideoSoftwareRendererDrawBackground(struct GBVideoSoftwareRenderer
 }
 
 static void GBVideoSoftwareRendererDrawObj(struct GBVideoSoftwareRenderer* renderer, struct GBVideoRendererSprite* obj,
-                                           int startX, int endX, int y) {
-	int objX = obj->obj.x + renderer->objOffsetX;
+                                           int startX, int endX, int y, int pad) {
+	int objX = obj->obj.x + renderer->objOffsetX + pad;
 	int ix = objX - 8;
 	if (endX < ix || startX >= ix + 8) {
 		return;
