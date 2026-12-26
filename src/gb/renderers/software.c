@@ -41,6 +41,11 @@ static void GBVideoSoftwareRendererDrawBackground(struct GBVideoSoftwareRenderer
 static void GBVideoSoftwareRendererDrawObj(struct GBVideoSoftwareRenderer* renderer, struct GBVideoRendererSprite* obj,
                                            int startX, int endX, int y, int pad);
 static void GBLoadPaletteOverrides(const char* filename);
+static bool gb_custom_palettes_enabled = false;
+
+void GBVideoSoftwareRendererSetCustomPalettes(bool enable) {
+	gb_custom_palettes_enabled = enable;
+}
 
 static void _clearScreen(struct GBVideoSoftwareRenderer* renderer) {
 	size_t sgbOffset = 0;
@@ -265,7 +270,9 @@ static void GBVideoSoftwareRendererInit(struct GBVideoRenderer* renderer, enum G
 
 	softwareRenderer->lastHighlightAmount = 0;
 
-	GBLoadPaletteOverrides("custom.pal"); // TODO: use current content filename
+	if (gb_custom_palettes_enabled) {
+		GBLoadPaletteOverrides("custom.pal"); // TODO: use current content filename
+	}
 }
 
 static void GBVideoSoftwareRendererDeinit(struct GBVideoRenderer* renderer) {
@@ -1037,6 +1044,9 @@ static void GBLoadPaletteOverrides(const char* filename) {
 }
 
 static uint32_t* GetPaletteFromTileData(uint8_t* tile_ptr) {
+	if (!gb_custom_palettes_enabled || global_tile_cache_index == 0) {
+		return 0;
+	}
 	char current_hex[HEX_KEY_LEN];
 	static const char hex_chars[] = "0123456789abcdef";
 

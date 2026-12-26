@@ -68,6 +68,7 @@ struct GBVideoSoftwareRenderer {
 };
 
 void GBVideoSoftwareRendererCreate(struct GBVideoSoftwareRenderer*);
+void GBVideoSoftwareRendererSetCustomPalettes(bool enable);
 
 CXX_GUARD_END
 

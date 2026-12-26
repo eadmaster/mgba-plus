@@ -160,6 +160,20 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "0"
    },
    {
+      "mgba_gb_custom_palettes",
+      "Game Boy Custom Tile Palettes (Restart)",
+      NULL,
+      "Enable loading per-tile custom palette overrides for Game Boy mono games.",
+      NULL,
+      "video",
+      {
+         { "OFF", "disabled" },
+         { "ON",  "enabled" },
+         { NULL, NULL },
+      },
+      "OFF"
+   },
+   {
       "mgba_sgb_borders",
       "Use Super Game Boy Borders (Restart)",
       NULL,

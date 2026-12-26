@@ -19,6 +19,7 @@
 #include <mgba/internal/gb/gb.h>
 #include <mgba/internal/gb/mbc.h>
 #include <mgba/internal/gb/overrides.h>
+#include <mgba/internal/gb/renderers/software.h>
 #endif
 #ifdef M_CORE_GBA
 #include <mgba/gba/core.h>
@@ -1370,6 +1371,11 @@ static void _reloadSettings(void) {
 	if (environCallback(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value) {
 		mCoreConfigSetDefaultIntValue(&core->config, "gb.colors", strtol(var.value, NULL, 10));
 	}
+
+	var.key = "mgba_gb_custom_palettes";
+	var.value = 0;
+	GBVideoSoftwareRendererSetCustomPalettes(
+		environCallback(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value && strcmp(var.value, "ON") == 0);
 
 	_updateGbPal();
 	_updateGbAspectRatio(false);
