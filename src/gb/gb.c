@@ -68,6 +68,7 @@ static void GBSetInterrupts(struct SM83Core* cpu, bool enable);
 static uint16_t GBIRQVector(struct SM83Core* cpu);
 static void GBIllegal(struct SM83Core* cpu);
 static void GBStop(struct SM83Core* cpu);
+static int _GBOverclockSavings(struct SM83Core* cpu);
 
 static void _enableInterrupts(struct mTiming* timing, void* user, uint32_t cyclesLate);
 
@@ -554,6 +555,36 @@ void GBInterruptHandlerInit(struct SM83InterruptHandler* irqh) {
 	irqh->hitIllegal = GBIllegal;
 	irqh->stop = GBStop;
 	irqh->halt = GBHalt;
+	irqh->overclockSavings = _GBOverclockSavings;
+}
+
+static int _GBOverclockSavings(struct SM83Core* cpu) {
+	const struct GB* gb = (const struct GB*) cpu->master;
+	if (!gb->memory.rom || gb->memory.io[GB_REG_BANK] == 0xFF || gb->cpuBlocked || gb->memory.dmaRemaining ||
+	    gb->sio.driver || GBRegisterSCIsEnable(gb->memory.io[GB_REG_SC])) {
+		return 0;
+	}
+	if (gb->model >= GB_MODEL_CGB && (gb->memory.io[GB_REG_KEY1] & 1)) {
+		return 0;
+	}
+
+	// Anchor the fractional cycle pattern to the emulated clock. The first T-cycle has already elapsed.
+	uint32_t start = (uint32_t) mTimingCurrentTime(&gb->timing) - cpu->tMultiplier;
+	switch (cpu->overclock) {
+	case SM83_OVERCLOCK_125: {
+		// Five M-cycles occupy 32 ticks: 7, 6, 7, 6, 6.
+		unsigned phase = start & 31;
+		return phase == 0 || phase == 13 ? 1 : 2;
+	}
+	case SM83_OVERCLOCK_150:
+		// Three M-cycles occupy 16 ticks: 6, 5, 5.
+		return (start & 15) == 0 ? 2 : 3;
+	case SM83_OVERCLOCK_200:
+		return 4;
+	case SM83_OVERCLOCK_OFF:
+		return 0;
+	}
+	return 0;
 }
 
 static uint32_t _GBBiosCRC32(struct VFile* vf) {

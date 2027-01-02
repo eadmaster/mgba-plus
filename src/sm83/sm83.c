@@ -8,6 +8,7 @@
 #include <mgba/internal/sm83/isa-sm83.h>
 
 void SM83Init(struct SM83Core* cpu) {
+	cpu->overclock = SM83_OVERCLOCK_OFF;
 	cpu->master->init(cpu, cpu->master);
 	size_t i;
 	for (i = 0; i < cpu->numComponents; ++i) {
@@ -168,7 +169,13 @@ static inline bool _SM83TickInternal(struct SM83Core* cpu) {
 		}
 		running = false;
 	} else {
-		cpu->cycles += t * 2;
+		int internalCycles = t * 2;
+		// Shorten the internal ticks when no event is due during the stock M-cycle.
+		if (cpu->overclock && t == 2 && cpu->nextEvent - cpu->cycles > t * 3 &&
+		    cpu->instruction != _sm83InstructionTable[0x76]) {
+			internalCycles -= cpu->irqh.overclockSavings(cpu);
+		}
+		cpu->cycles += internalCycles;
 	}
 	cpu->executionState = SM83_CORE_FETCH;
 	cpu->instruction(cpu);

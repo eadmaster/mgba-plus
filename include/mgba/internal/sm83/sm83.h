@@ -50,6 +50,14 @@ enum SM83ExecutionState {
 	SM83_CORE_OP2 = 23,
 	SM83_CORE_HALT_BUG = 27,
 };
+
+enum SM83Overclock {
+	SM83_OVERCLOCK_OFF,
+	SM83_OVERCLOCK_125,
+	SM83_OVERCLOCK_150,
+	SM83_OVERCLOCK_200,
+};
+
 struct SM83Memory {
 	uint8_t (*cpuLoad8)(struct SM83Core*, uint16_t address);
 	uint8_t (*load8)(struct SM83Core*, uint16_t address);
@@ -72,6 +80,7 @@ struct SM83InterruptHandler {
 	uint16_t (*irqVector)(struct SM83Core* cpu);
 	void (*halt)(struct SM83Core* cpu);
 	void (*stop)(struct SM83Core* cpu);
+	int (*overclockSavings)(struct SM83Core* cpu);
 
 	void (*hitIllegal)(struct SM83Core* cpu);
 };
@@ -136,6 +145,7 @@ struct SM83Core {
 	uint16_t index;
 
 	int tMultiplier;
+	enum SM83Overclock overclock;
 	int32_t cycles;
 	int32_t nextEvent;
 	enum SM83ExecutionState executionState;

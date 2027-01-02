@@ -20,6 +20,7 @@
 #include <mgba/internal/gb/mbc.h>
 #include <mgba/internal/gb/overrides.h>
 #include <mgba/internal/gb/renderers/software.h>
+#include <mgba/internal/sm83/sm83.h>
 #endif
 #ifdef M_CORE_GBA
 #include <mgba/gba/core.h>
@@ -1193,6 +1194,25 @@ static void _initRumble(void) {
 }
 
 #ifdef M_CORE_GB
+static void _loadGbOverclockSettings(void) {
+	if (core->platform(core) != mPLATFORM_GB) {
+		return;
+	}
+	struct retro_variable var = { .key = "mgba_gb_cpu_overclock" };
+	enum SM83Overclock overclock = SM83_OVERCLOCK_OFF;
+	if (environCallback(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value) {
+		if (strcmp(var.value, "125") == 0) {
+			overclock = SM83_OVERCLOCK_125;
+		} else if (strcmp(var.value, "150") == 0) {
+			overclock = SM83_OVERCLOCK_150;
+		} else if (strcmp(var.value, "200") == 0) {
+			overclock = SM83_OVERCLOCK_200;
+		}
+	}
+	struct SM83Core* cpu = core->cpu;
+	cpu->overclock = overclock;
+}
+
 static void _updateGbPal(void) {
 	struct retro_variable var;
 	var.key = "mgba_gb_colors";
@@ -1379,6 +1399,7 @@ static void _reloadSettings(void) {
 
 	_updateGbPal();
 	_updateGbAspectRatio(false);
+	_loadGbOverclockSettings();
 #endif
 
 	var.key = "mgba_use_bios";
@@ -1745,6 +1766,7 @@ void retro_run(void) {
 #ifdef M_CORE_GB
 		_updateGbPal();
 		_updateGbAspectRatio(true);
+		_loadGbOverclockSettings();
 #endif
 	}
 

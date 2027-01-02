@@ -220,7 +220,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
          { "100", "100% (Black)" },
          { NULL, NULL },
       },
-      "0"
+      "50"
    },
 #if defined(COLOR_16_BIT) && defined(COLOR_5_6_5)
    {
@@ -507,6 +507,24 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       },
       "Remove Known"
    },
+#ifdef M_CORE_GB
+   {
+      "mgba_gb_cpu_overclock",
+      "Game Boy CPU Overclock",
+      NULL,
+      "Experimental. Gives Game Boy and Game Boy Color games more CPU time per frame. Higher settings can change game behavior or cause glitches. Native double-speed mode, boot, DMA, and link transfers run at their usual speed.",
+      NULL,
+      "performance",
+      {
+         { "OFF", "Off (100%)" },
+         { "125", "125%" },
+         { "150", "150%" },
+         { "200", "200%" },
+         { NULL, NULL },
+      },
+      "OFF"
+   },
+#endif
    {
       "mgba_frameskip",
       "Frameskip",
