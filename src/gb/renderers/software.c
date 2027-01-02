@@ -52,7 +52,7 @@ static void _clearScreen(struct GBVideoSoftwareRenderer* renderer) {
 	if (renderer->model & GB_MODEL_SGB) {
 		return;
 	}
-	int width = renderer->d.horizontalPixels > 0 ? renderer->d.horizontalPixels : GB_VIDEO_HORIZONTAL_PIXELS;
+	int width = GBVideoViewportWidth(renderer->model, renderer->sgbBorders, renderer->d.horizontalPixels);
 	int y;
 	for (y = 0; y < GB_VIDEO_VERTICAL_PIXELS; ++y) {
 		mColor* row = &renderer->outputBuffer[renderer->outputBufferStride * y + sgbOffset];
@@ -623,16 +623,27 @@ static void _cleanOAM(struct GBVideoSoftwareRenderer* renderer, int y) {
 	}
 }
 
+static int _sgbPaletteOffset(const uint8_t* attributes, int x) {
+	if (x < 0) {
+		x = 0;
+	} else if (x >= GB_VIDEO_HORIZONTAL_PIXELS) {
+		x = GB_VIDEO_HORIZONTAL_PIXELS - 1;
+	}
+	return ((attributes[x >> 5] >> (6 - ((x >> 2) & 6))) & 3) << 2;
+}
+
 static void GBVideoSoftwareRendererDrawRange(struct GBVideoRenderer* renderer, int startX, int endX, int y) {
 	struct GBVideoSoftwareRenderer* softwareRenderer = (struct GBVideoSoftwareRenderer*) renderer;
-	int pad = 0;
-	if (!(softwareRenderer->model & GB_MODEL_SGB) || !softwareRenderer->sgbBorders) {
-		if (softwareRenderer->d.horizontalPixels > GB_VIDEO_HORIZONTAL_PIXELS) {
-			pad = (softwareRenderer->d.horizontalPixels - GB_VIDEO_HORIZONTAL_PIXELS) / 2;
-		}
+	int width = GBVideoViewportWidth(softwareRenderer->model, softwareRenderer->sgbBorders, renderer->horizontalPixels);
+	int pad = (width - GB_VIDEO_HORIZONTAL_PIXELS) / 2;
+	int rightEdge = pad + GB_VIDEO_HORIZONTAL_PIXELS;
+	int nativeEnd = (endX < rightEdge ? endX : rightEdge) - pad;
+	bool margin = startX < pad || (startX >= rightEdge && endX > rightEdge);
+	// Window timing follows the native scanline.
+	if (!margin) {
+		softwareRenderer->lastY = y;
+		softwareRenderer->lastX = nativeEnd;
 	}
-	softwareRenderer->lastY = y;
-	softwareRenderer->lastX = endX - pad;
 	if (startX >= endX) {
 		return;
 	}
@@ -645,13 +656,15 @@ static void GBVideoSoftwareRendererDrawRange(struct GBVideoRenderer* renderer, i
 	}
 	if (GBRegisterLCDCIsBgEnable(softwareRenderer->lcdc) || softwareRenderer->model >= GB_MODEL_CGB) {
 		int wy = softwareRenderer->wy + softwareRenderer->currentWy;
-		int wx = softwareRenderer->wx + softwareRenderer->currentWx - 7 + pad;
-		if (GBRegisterLCDCIsWindow(softwareRenderer->lcdc) && wy == y && wx <= endX) {
+		int wx = softwareRenderer->wx + softwareRenderer->currentWx - 7;
+		if (!margin && GBRegisterLCDCIsWindow(softwareRenderer->lcdc) && wy == y && wx <= nativeEnd) {
 			softwareRenderer->hasWindow = true;
 		}
-		if (GBRegisterLCDCIsWindow(softwareRenderer->lcdc) && softwareRenderer->hasWindow && wx <= endX &&
+		if (GBRegisterLCDCIsWindow(softwareRenderer->lcdc) && softwareRenderer->hasWindow && wx <= nativeEnd &&
 		    !softwareRenderer->d.disableWIN) {
-			if (wx > 0 && !softwareRenderer->d.disableBG) {
+			wx += pad;
+			int windowClip = margin ? startX : pad;
+			if (wx > windowClip && !softwareRenderer->d.disableBG) {
 				GBVideoSoftwareRendererDrawBackground(
 				    softwareRenderer, maps, startX, wx, softwareRenderer->scx - softwareRenderer->offsetScx - pad,
 				    softwareRenderer->scy + y - softwareRenderer->offsetScy, renderer->highlightBG);
@@ -661,7 +674,9 @@ static void GBVideoSoftwareRendererDrawRange(struct GBVideoRenderer* renderer, i
 			if (GBRegisterLCDCIsWindowTileMap(softwareRenderer->lcdc)) {
 				maps += GB_SIZE_MAP;
 			}
-			GBVideoSoftwareRendererDrawBackground(softwareRenderer, maps, wx, endX, -wx - softwareRenderer->offsetWx,
+			int windowStart = wx < windowClip ? windowClip : wx;
+			GBVideoSoftwareRendererDrawBackground(softwareRenderer, maps, windowStart, endX,
+			                                      -wx - softwareRenderer->offsetWx,
 			                                      y - wy - softwareRenderer->offsetWy, renderer->highlightWIN);
 		} else if (!softwareRenderer->d.disableBG) {
 			GBVideoSoftwareRendererDrawBackground(
@@ -703,14 +718,16 @@ static void GBVideoSoftwareRendererDrawRange(struct GBVideoRenderer* renderer, i
 	int x = startX;
 	int p = 0;
 	switch (softwareRenderer->d.sgbRenderMode) {
-	case 0:
+	case 0: {
+		const uint8_t* attributes = NULL;
+		int firstTileEnd = (startX + 7) & ~7;
 		if ((softwareRenderer->model & (GB_MODEL_SGB | GB_MODEL_CGB)) == GB_MODEL_SGB) {
-			p = softwareRenderer->d.sgbAttributes[(startX >> 5) + 5 * (y >> 3)];
-			p >>= 6 - ((x / 4) & 0x6);
-			p &= 3;
-			p <<= 2;
+			// SGB attributes follow the native tile grid, including at a non-tile-aligned pad.
+			attributes = &renderer->sgbAttributes[5 * (y >> 3)];
+			firstTileEnd = startX + ((pad - startX) & 7);
+			p = _sgbPaletteOffset(attributes, startX - pad);
 		}
-		for (; x < ((startX + 7) & ~7) && x < endX; ++x) {
+		for (; x < firstTileEnd && x < endX; ++x) {
 			uint32_t pixel = softwareRenderer->row[x];
 			if (pixel & PAL_DIRECT_COLOR) {
 				row[x] = pixel & ~PAL_DIRECT_COLOR;
@@ -718,12 +735,9 @@ static void GBVideoSoftwareRendererDrawRange(struct GBVideoRenderer* renderer, i
 				row[x] = softwareRenderer->palette[p | softwareRenderer->lookup[pixel & OBJ_PRIO_MASK]];
 			}
 		}
-		for (; x + 7 < (endX & ~7); x += 8) {
-			if ((softwareRenderer->model & (GB_MODEL_SGB | GB_MODEL_CGB)) == GB_MODEL_SGB) {
-				p = softwareRenderer->d.sgbAttributes[(x >> 5) + 5 * (y >> 3)];
-				p >>= 6 - ((x / 4) & 0x6);
-				p &= 3;
-				p <<= 2;
+		for (; x + 7 < endX; x += 8) {
+			if (attributes) {
+				p = _sgbPaletteOffset(attributes, x - pad);
 			}
 			// printf("p=%x\n", p);
 			// printf("i=%x\n", softwareRenderer->lookup[softwareRenderer->row[x] & OBJ_PRIO_MASK]);
@@ -761,11 +775,8 @@ static void GBVideoSoftwareRendererDrawRange(struct GBVideoRenderer* renderer, i
 			    (pixel & ~PAL_DIRECT_COLOR) :
 			    softwareRenderer->palette[p | softwareRenderer->lookup[pixel & OBJ_PRIO_MASK]];
 		}
-		if ((softwareRenderer->model & (GB_MODEL_SGB | GB_MODEL_CGB)) == GB_MODEL_SGB) {
-			p = softwareRenderer->d.sgbAttributes[(x >> 5) + 5 * (y >> 3)];
-			p >>= 6 - ((x / 4) & 0x6);
-			p &= 3;
-			p <<= 2;
+		if (attributes && x < endX) {
+			p = _sgbPaletteOffset(attributes, x - pad);
 		}
 		for (; x < endX; ++x) {
 			uint32_t pixel = softwareRenderer->row[x];
@@ -775,7 +786,7 @@ static void GBVideoSoftwareRendererDrawRange(struct GBVideoRenderer* renderer, i
 				row[x] = softwareRenderer->palette[p | softwareRenderer->lookup[pixel & OBJ_PRIO_MASK]];
 			}
 		}
-		if (softwareRenderer->sgbBorderMask[y >> 3]) {
+		if (softwareRenderer->sgbBorders && softwareRenderer->sgbBorderMask[y >> 3]) {
 			uint32_t borderMask = softwareRenderer->sgbBorderMask[y >> 3];
 			int localY = y & 0x7;
 			for (x = startX; x < endX; x += 8) {
@@ -817,6 +828,7 @@ static void GBVideoSoftwareRendererDrawRange(struct GBVideoRenderer* renderer, i
 			}
 		}
 		break;
+	}
 	case 1:
 		break;
 	case 2:
@@ -887,6 +899,9 @@ static void GBVideoSoftwareRendererFinishScanline(struct GBVideoRenderer* render
 			break;
 		}
 		if (buffer) {
+			int width = GBVideoViewportWidth(softwareRenderer->model, softwareRenderer->sgbBorders,
+			                                 renderer->horizontalPixels);
+			const uint32_t* row = &softwareRenderer->row[(width - GB_VIDEO_HORIZONTAL_PIXELS) / 2];
 			int i;
 			for (i = 0; i < GB_VIDEO_HORIZONTAL_PIXELS; i += 8) {
 				if (UNLIKELY(offset + (i << 1) + 1 >= 0x1000)) {
@@ -894,22 +909,22 @@ static void GBVideoSoftwareRendererFinishScanline(struct GBVideoRenderer* render
 				}
 				uint8_t hi = 0;
 				uint8_t lo = 0;
-				hi |= (softwareRenderer->row[i + 0] & 0x2) << 6;
-				lo |= (softwareRenderer->row[i + 0] & 0x1) << 7;
-				hi |= (softwareRenderer->row[i + 1] & 0x2) << 5;
-				lo |= (softwareRenderer->row[i + 1] & 0x1) << 6;
-				hi |= (softwareRenderer->row[i + 2] & 0x2) << 4;
-				lo |= (softwareRenderer->row[i + 2] & 0x1) << 5;
-				hi |= (softwareRenderer->row[i + 3] & 0x2) << 3;
-				lo |= (softwareRenderer->row[i + 3] & 0x1) << 4;
-				hi |= (softwareRenderer->row[i + 4] & 0x2) << 2;
-				lo |= (softwareRenderer->row[i + 4] & 0x1) << 3;
-				hi |= (softwareRenderer->row[i + 5] & 0x2) << 1;
-				lo |= (softwareRenderer->row[i + 5] & 0x1) << 2;
-				hi |= (softwareRenderer->row[i + 6] & 0x2) << 0;
-				lo |= (softwareRenderer->row[i + 6] & 0x1) << 1;
-				hi |= (softwareRenderer->row[i + 7] & 0x2) >> 1;
-				lo |= (softwareRenderer->row[i + 7] & 0x1) >> 0;
+				hi |= (row[i + 0] & 0x2) << 6;
+				lo |= (row[i + 0] & 0x1) << 7;
+				hi |= (row[i + 1] & 0x2) << 5;
+				lo |= (row[i + 1] & 0x1) << 6;
+				hi |= (row[i + 2] & 0x2) << 4;
+				lo |= (row[i + 2] & 0x1) << 5;
+				hi |= (row[i + 3] & 0x2) << 3;
+				lo |= (row[i + 3] & 0x1) << 4;
+				hi |= (row[i + 4] & 0x2) << 2;
+				lo |= (row[i + 4] & 0x1) << 3;
+				hi |= (row[i + 5] & 0x2) << 1;
+				lo |= (row[i + 5] & 0x1) << 2;
+				hi |= (row[i + 6] & 0x2) << 0;
+				lo |= (row[i + 6] & 0x1) << 1;
+				hi |= (row[i + 7] & 0x2) >> 1;
+				lo |= (row[i + 7] & 0x1) >> 0;
 				buffer[offset + (i << 1) + 0] = lo;
 				buffer[offset + (i << 1) + 1] = hi;
 			}

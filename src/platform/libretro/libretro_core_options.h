@@ -191,7 +191,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "mgba_gb_aspect_ratio",
       "Game Boy Aspect Ratio Hack",
       NULL,
-      "Expands the horizontal viewport for Game Boy and Game Boy Color games only (does not affect GBA or Super Game Boy borders). May show wrapped or garbage background tiles at the right edge depending on the game.",
+      "Expands the horizontal viewport for Game Boy and Game Boy Color content, including Super Game Boy mode when borders are disabled. The margins may show wrapped or garbage background tiles depending on the game.",
       NULL,
       "video",
       {

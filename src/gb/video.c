@@ -645,15 +645,12 @@ void _endMode2(struct mTiming* timing, void* context, uint32_t cyclesLate) {
 }
 
 static inline int _activeWidth(const struct GBVideo* video) {
-	if ((video->p->model & GB_MODEL_SGB) && video->sgbBorders) {
-		return GB_VIDEO_HORIZONTAL_PIXELS;
-	}
-	return video->horizontalPixels > 0 ? video->horizontalPixels : GB_VIDEO_HORIZONTAL_PIXELS;
+	return GBVideoViewportWidth(video->p->model, video->sgbBorders, video->horizontalPixels);
 }
 
 static inline int _horizontalPad(const struct GBVideo* video) {
 	int width = _activeWidth(video);
-	return width > GB_VIDEO_HORIZONTAL_PIXELS ? (width - GB_VIDEO_HORIZONTAL_PIXELS) / 2 : 0;
+	return (width - GB_VIDEO_HORIZONTAL_PIXELS) / 2;
 }
 
 void _endMode3(struct mTiming* timing, void* context, uint32_t cyclesLate) {

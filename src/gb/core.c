@@ -397,7 +397,7 @@ static void _GBCoreBaseVideoSize(const struct mCore* core, unsigned* width, unsi
 static void _GBCoreCurrentVideoSize(const struct mCore* core, unsigned* width, unsigned* height) {
 	const struct GB* gb = core->board;
 	if (gb && (!(gb->model & GB_MODEL_SGB) || !gb->video.sgbBorders)) {
-		*width = gb->video.horizontalPixels > 0 ? gb->video.horizontalPixels : GB_VIDEO_HORIZONTAL_PIXELS;
+		*width = GBVideoViewportWidth(gb->model, gb->video.sgbBorders, gb->video.horizontalPixels);
 		*height = GB_VIDEO_VERTICAL_PIXELS;
 	} else {
 		*width = SGB_VIDEO_HORIZONTAL_PIXELS;

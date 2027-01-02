@@ -47,6 +47,14 @@ enum {
 	SGB_SIZE_ATF_RAM = 0x1000
 };
 
+static inline int GBVideoViewportWidth(enum GBModel model, bool sgbBorders, int width) {
+	if (((model & GB_MODEL_SGB) && sgbBorders) || width < GB_VIDEO_HORIZONTAL_PIXELS ||
+	    width > GB_VIDEO_HORIZONTAL_PIXELS_MAX) {
+		return GB_VIDEO_HORIZONTAL_PIXELS;
+	}
+	return width;
+}
+
 DECL_BITFIELD(GBObjAttributes, uint8_t);
 DECL_BITS(GBObjAttributes, CGBPalette, 0, 3);
 DECL_BIT(GBObjAttributes, Bank, 3);
